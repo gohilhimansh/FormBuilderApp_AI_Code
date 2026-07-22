@@ -1,0 +1,296 @@
+@model FormBuilderApp.Models.ViewModels.FormSubmissionViewModel
+
+@{
+    ViewData["Title"] = "Fill Form - " + Model.FormTitle;
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+        <div class="mb-4">
+            <a asp-controller="Forms" asp-action="Index" class="text-muted text-decoration-none small">
+                <i class="fa-solid fa-arrow-left me-1"></i> Back to Forms Directory
+            </a>
+            <h1 class="page-title mt-2">@Model.FormTitle</h1>
+            <p class="page-subtitle">@(string.IsNullOrWhiteSpace(Model.Description) ? "Please complete all required fields below." : Model.Description)</p>
+        </div>
+
+        <div id="submitAlert" class="alert alert-success glass-card border-success text-white mb-4" style="display:none;" role="alert">
+            <h5 class="fw-bold text-success mb-1"><i class="fa-solid fa-circle-check me-2"></i>Form Submitted Successfully!</h5>
+            <p id="submitAlertMsg" class="mb-2">Your data has been saved into LocalStorage and queued in database for SMTP email delivery.</p>
+            <div class="d-flex gap-2">
+                <a asp-controller="Reports" asp-action="Index" asp-route-selectedFormId="@Model.FormId" class="btn btn-sm btn-custom-primary">
+                    <i class="fa-solid fa-chart-pie me-1"></i> View Report
+                </a>
+                <button type="button" class="btn btn-sm btn-custom-secondary" onclick="resetForm()">
+                    <i class="fa-solid fa-rotate-left me-1"></i> Submit Another Entry
+                </button>
+            </div>
+        </div>
+
+        <form id="dynamicFillForm" class="glass-card p-4 p-md-5" novalidate>
+            <input type="hidden" id="formId" value="@Model.FormId" />
+
+            @if (Model.Fields == null || Model.Fields.Count == 0)
+            {
+                <div class="text-center py-4 text-muted">
+                    <i class="fa-solid fa-folder-open fs-2 mb-2 d-block"></i>
+                    This form does not contain any fields yet.
+                </div>
+            }
+            else
+            {
+                <div class="d-flex align-items-center justify-content-between mb-4 pb-3 border-bottom border-secondary border-opacity-30">
+                    <span class="fw-bold text-muted small text-uppercase"><i class="fa-solid fa-pen me-1"></i> Form Fields</span>
+                    <span class="text-muted small"><span class="text-danger">*</span> Required Fields</span>
+                </div>
+
+                @foreach (var field in Model.Fields)
+                {
+                    <div class="mb-4 form-field-wrapper" data-field-id="@field.FieldId" data-field-name="@field.FieldName" data-required="@(field.IsRequired ? "true" : "false")" data-input-type="@field.InputType">
+                        <label class="form-label fw-bold text-white mb-1">
+                            @field.FieldName
+                            @if (field.IsRequired)
+                            {
+                                <span class="text-danger">*</span>
+                            }
+                        </label>
+
+                        @switch (field.InputType.ToLower())
+                        {
+                            case "text":
+                                <input type="text" class="form-control form-control-custom field-input" placeholder="Enter @field.FieldName..." />
+                                break;
+
+                            case "email":
+                                <input type="email" class="form-control form-control-custom field-input" placeholder="e.g. name@domain.com" />
+                                break;
+
+                            case "number":
+                                <input type="number" class="form-control form-control-custom field-input" placeholder="Enter number..." />
+                                break;
+
+                            case "date":
+                                <input type="date" class="form-control form-control-custom field-input" />
+                                break;
+
+                            case "textarea":
+                                <textarea class="form-control form-control-custom field-input" rows="3" placeholder="Enter details..."></textarea>
+                                break;
+
+                            case "dropdown":
+                                <select class="form-select form-select-custom field-input">
+                                    <option value="">-- Select @field.FieldName --</option>
+                                    @foreach (var opt in field.Options)
+                                    {
+                                        <option value="@opt">@opt</option>
+                                    }
+                                </select>
+                                break;
+
+                            case "radio":
+                                <div class="mt-2 field-input-group">
+                                    @if (field.Options != null && field.Options.Count > 0)
+                                    {
+                                        foreach (var opt in field.Options)
+                                        {
+                                            <div class="form-check me-3 mb-2">
+                                                <input class="form-check-input field-radio" type="radio" name="radio_@field.FieldId" id="radio_@(field.FieldId)_@opt.Replace(" ", "_")" value="@opt">
+                                                <label class="form-check-label text-light fw-medium" for="radio_@(field.FieldId)_@opt.Replace(" ", "_")">
+                                                    @opt
+                                                </label>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <div class="text-muted small">No radio options available.</div>
+                                    }
+                                </div>
+                                break;
+
+                            case "checkbox":
+                                <div class="mt-2 field-input-group">
+                                    @if (field.Options != null && field.Options.Count > 0)
+                                    {
+                                        foreach (var opt in field.Options)
+                                        {
+                                            <div class="form-check me-3 mb-2">
+                                                <input class="form-check-input field-checkbox" type="checkbox" name="chk_@field.FieldId" id="chk_@(field.FieldId)_@opt.Replace(" ", "_")" value="@opt">
+                                                <label class="form-check-label text-light fw-medium" for="chk_@(field.FieldId)_@opt.Replace(" ", "_")">
+                                                    @opt
+                                                </label>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <div class="form-check">
+                                            <input class="form-check-input field-checkbox" type="checkbox" name="chk_@field.FieldId" id="chk_@field.FieldId" value="Yes">
+                                            <label class="form-check-label text-light fw-medium" for="chk_@field.FieldId">
+                                                Yes / I agree
+                                            </label>
+                                        </div>
+                                    }
+                                </div>
+                                break;
+
+                            default:
+                                <input type="text" class="form-control form-control-custom field-input" placeholder="Enter value..." />
+                                break;
+                        }
+
+                        <div class="error-container"></div>
+                    </div>
+                }
+
+                <div class="pt-3 mt-4 border-top border-secondary border-opacity-30 d-flex gap-3">
+                    <button type="button" id="btnSubmitForm" class="btn btn-custom-primary flex-grow-1 py-2 fs-6">
+                        <i class="fa-solid fa-paper-plane me-2"></i> Submit Form Data
+                    </button>
+                    <button type="button" class="btn btn-custom-secondary px-4" onclick="resetForm()">
+                        Reset
+                    </button>
+                </div>
+            }
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const submitBtn = document.getElementById("btnSubmitForm");
+            if (!submitBtn) return;
+
+            submitBtn.addEventListener("click", function () {
+                validateAndSubmit();
+            });
+        });
+
+        function validateAndSubmit() {
+            const wrappers = document.querySelectorAll(".form-field-wrapper");
+            let isValid = true;
+            const submittedValues = {};
+
+            // Clear previous error styles
+            wrappers.forEach(wrapper => {
+                const inputs = wrapper.querySelectorAll(".form-control-custom, .form-select-custom");
+                inputs.forEach(i => i.classList.remove("input-invalid"));
+                const errContainer = wrapper.querySelector(".error-container");
+                if (errContainer) errContainer.innerHTML = "";
+            });
+
+            // Validate fields marked IsRequired
+            wrappers.forEach(wrapper => {
+                const fieldName = wrapper.getAttribute("data-field-name");
+                const isRequired = wrapper.getAttribute("data-required") === "true";
+                const inputType = wrapper.getAttribute("data-input-type").toLowerCase();
+                const errContainer = wrapper.querySelector(".error-container");
+
+                let value = "";
+                let hasValue = false;
+
+                if (inputType === "radio") {
+                    const checkedRadio = wrapper.querySelector("input[type='radio']:checked");
+                    if (checkedRadio) {
+                        value = checkedRadio.value;
+                        hasValue = true;
+                    }
+                } else if (inputType === "checkbox") {
+                    const checkedChks = wrapper.querySelectorAll("input[type='checkbox']:checked");
+                    if (checkedChks.length > 0) {
+                        const vals = Array.from(checkedChks).map(c => c.value);
+                        value = vals.join(", ");
+                        hasValue = true;
+                    }
+                } else {
+                    const inputElem = wrapper.querySelector(".field-input");
+                    if (inputElem) {
+                        value = inputElem.value ? inputElem.value.trim() : "";
+                        if (value !== "") {
+                            hasValue = true;
+                        }
+                    }
+                }
+
+                if (isRequired && !hasValue) {
+                    isValid = false;
+                    const inputElem = wrapper.querySelector(".field-input");
+                    if (inputElem) {
+                        inputElem.classList.add("input-invalid");
+                    }
+                    if (errContainer) {
+                        errContainer.innerHTML = `<div class="field-error-msg"><i class="fa-solid fa-triangle-exclamation"></i> "${fieldName}" is required.</div>`;
+                    }
+                } else {
+                    submittedValues[fieldName] = value;
+                }
+            });
+
+            if (!isValid) {
+                const firstErr = document.querySelector(".input-invalid, .field-error-msg");
+                if (firstErr) {
+                    firstErr.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+                return false;
+            }
+
+            // Save to LocalStorage form-wise
+            const formId = document.getElementById("formId").value;
+            const storageKey = "form_data_" + formId;
+            let storedList = [];
+            try {
+                storedList = JSON.parse(localStorage.getItem(storageKey) || "[]");
+            } catch (e) {
+                storedList = [];
+            }
+
+            const record = {
+                id: Date.now(),
+                submittedAt: new Date().toLocaleString(),
+                values: submittedValues
+            };
+            storedList.push(record);
+            localStorage.setItem(storageKey, JSON.stringify(storedList));
+
+            // Post submission to Server to log in tblFormData and tblSentEmail
+            fetch("/FormFill/Submit", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    formId: parseInt(formId),
+                    fieldValues: submittedValues
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    document.getElementById("submitAlert").style.display = "block";
+                    document.getElementById("submitAlertMsg").innerText = data.message;
+                    document.getElementById("dynamicFillForm").style.opacity = "0.6";
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                } else {
+                    alert("Error: " + data.message);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert("An error occurred while saving form submission.");
+            });
+
+            return true;
+        }
+
+        function resetForm() {
+            document.getElementById("dynamicFillForm").reset();
+            document.getElementById("submitAlert").style.display = "none";
+            document.getElementById("dynamicFillForm").style.opacity = "1";
+            const errs = document.querySelectorAll(".error-container");
+            errs.forEach(e => e.innerHTML = "");
+            const invalidInputs = document.querySelectorAll(".input-invalid");
+            invalidInputs.forEach(i => i.classList.remove("input-invalid"));
+        }
+    </script>
+}

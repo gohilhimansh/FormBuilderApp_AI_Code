@@ -1,0 +1,89 @@
+@model IEnumerable<FormBuilderApp.Models.Form>
+
+@{
+    ViewData["Title"] = "Form Master List";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="page-title"><i class="fa-solid fa-table-list text-primary me-2"></i>Forms Directory (FormsMaster)</h1>
+        <p class="page-subtitle">List of dynamic forms created in database. Click action buttons to Fill, Edit, Delete, or View Reports.</p>
+    </div>
+    <a asp-action="Create" class="btn btn-custom-accent">
+        <i class="fa-solid fa-plus-circle me-1"></i> Create New Form
+    </a>
+</div>
+
+<div class="glass-card mb-4 p-4">
+    <div class="table-responsive">
+        <table class="table table-custom align-middle mb-0">
+            <thead>
+                <tr>
+                    <th style="width: 80px;">Form ID</th>
+                    <th>Form Name / Title</th>
+                    <th>Description</th>
+                    <th style="width: 140px;">Fields Included</th>
+                    <th style="width: 160px;">Created Date</th>
+                    <th style="width: 280px;" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            <i class="fa-solid fa-folder-open fs-2 mb-2 d-block text-secondary"></i>
+                            No forms created yet. Click <strong>"Create New Form"</strong> above to build one.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var form in Model)
+                    {
+                        <tr>
+                            <td class="fw-bold text-muted">#@form.FormId</td>
+                            <td>
+                                <span class="fw-bold text-white fs-6 d-block">@form.FormTitle</span>
+                            </td>
+                            <td class="text-muted small">
+                                @(string.IsNullOrWhiteSpace(form.Description) ? "-" : form.Description)
+                            </td>
+                            <td>
+                                <span class="badge bg-primary bg-opacity-20 text-primary border border-primary border-opacity-30 px-3 py-1">
+                                    <i class="fa-solid fa-cubes me-1"></i> @form.FormFields.Count Field(s)
+                                </span>
+                            </td>
+                            <td class="text-muted small">@form.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-2">
+                                    <!-- 3) On formlist give option to add formdata on click display that form fields -->
+                                    <a asp-controller="FormFill" asp-action="Fill" asp-route-id="@form.FormId" 
+                                       class="btn btn-sm btn-custom-primary" title="Fill Form / Add Form Data">
+                                        <i class="fa-solid fa-pen-to-square me-1"></i> Fill Form
+                                    </a>
+
+                                    <a asp-controller="Reports" asp-action="Index" asp-route-selectedFormId="@form.FormId" 
+                                       class="btn btn-sm btn-custom-secondary" title="View Submission Report">
+                                        <i class="fa-solid fa-chart-pie me-1"></i> Report
+                                    </a>
+
+                                    <a asp-action="Edit" asp-route-id="@form.FormId" class="btn btn-sm btn-custom-secondary" title="Edit Form">
+                                        <i class="fa-solid fa-pen"></i> Edit
+                                    </a>
+
+                                    <form asp-action="Delete" asp-route-id="@form.FormId" method="post" class="d-inline" 
+                                          onsubmit="return confirm('Are you sure you want to delete form \'@form.FormTitle\'?');">
+                                        <button type="submit" class="btn btn-sm btn-custom-danger" title="Delete Form">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

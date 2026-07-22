@@ -1,0 +1,227 @@
+@{
+    ViewData["Title"] = "Submission Reports";
+    var forms = ViewBag.Forms as List<FormBuilderApp.Models.Form> ?? new List<FormBuilderApp.Models.Form>();
+    int selectedFormId = ViewBag.SelectedFormId != null ? (int)ViewBag.SelectedFormId : 0;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="page-title"><i class="fa-solid fa-chart-pie text-accent me-2"></i>Submission Reports</h1>
+        <p class="page-subtitle">Select a form to analyze responses stored in LocalStorage and Database</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-controller="Forms" asp-action="Index" class="btn btn-custom-secondary">
+            <i class="fa-solid fa-list me-1"></i> Form Directory
+        </a>
+    </div>
+</div>
+
+<div class="glass-card mb-4 p-4">
+    <div class="row align-items-center g-3">
+        <div class="col-md-6 col-lg-5">
+            <label for="formSelector" class="form-label text-muted fw-semibold mb-1">
+                <i class="fa-solid fa-filter me-1"></i> Select Form for Report Generation:
+            </label>
+            <select id="formSelector" class="form-select form-select-custom fs-6">
+                @if (!forms.Any())
+                {
+                    <option value="0">-- No Forms Created Yet --</option>
+                }
+                else
+                {
+                    foreach (var f in forms)
+                    {
+                        <option value="@f.FormId" selected="@(f.FormId == selectedFormId)">
+                            @f.FormTitle
+                        </option>
+                    }
+                }
+            </select>
+        </div>
+
+        <div class="col-md-6 col-lg-7 d-flex justify-content-md-end align-items-center gap-3 mt-3 mt-md-0">
+            <div id="recordCountBadge" class="badge bg-primary bg-opacity-20 text-primary border border-primary border-opacity-30 px-3 py-2 fs-6">
+                0 Submission(s) Found
+            </div>
+            <button id="btnClearLocalStorage" class="btn btn-sm btn-custom-danger" style="display:none;" onclick="clearFormLocalStorage()">
+                <i class="fa-solid fa-trash me-1"></i> Clear LocalStorage
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Report Table Container -->
+<div class="glass-card">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 id="reportTitle" class="fw-bold text-white mb-0">Report Data View</h4>
+        <input type="text" id="reportSearch" class="form-control form-control-custom" placeholder="Search report entries..." style="max-width: 250px;" onkeyup="filterReportTable()" />
+    </div>
+
+    <div class="table-responsive">
+        <table id="reportTable" class="table table-custom">
+            <thead id="reportTableHead">
+                <tr>
+                    <th>#</th>
+                    <th>Submitted At</th>
+                    <th>Data Summary</th>
+                </tr>
+            </thead>
+            <tbody id="reportTableBody">
+                <tr>
+                    <td colspan="3" class="text-center py-4 text-muted">Loading report data...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div id="noDataNotice" class="text-center py-5 text-muted" style="display: none;">
+        <i class="fa-solid fa-database fs-1 mb-2 text-secondary d-block"></i>
+        <h5 class="fw-bold text-white mb-1">No Submissions Available</h5>
+        <p class="text-muted small">No response data has been submitted for this form yet.</p>
+        <a id="btnFillFormNotice" href="#" class="btn btn-sm btn-custom-primary mt-2">
+            <i class="fa-solid fa-paper-plane me-1"></i> Submit First Response
+        </a>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let currentFormId = @selectedFormId;
+
+        document.addEventListener("DOMContentLoaded", function () {
+            const selector = document.getElementById("formSelector");
+            if (selector && selector.value > 0) {
+                currentFormId = parseInt(selector.value);
+                loadReportForForm(currentFormId);
+
+                selector.addEventListener("change", function () {
+                    currentFormId = parseInt(this.value);
+                    loadReportForForm(currentFormId);
+                });
+            } else {
+                document.getElementById("reportTableBody").innerHTML = '<tr><td colspan="3" class="text-center py-4 text-muted">No forms created yet.</td></tr>';
+            }
+        });
+
+        function loadReportForForm(formId) {
+            if (!formId || formId <= 0) return;
+
+            document.getElementById("btnFillFormNotice").href = "/FormFill/Fill/" + formId;
+
+            fetch("/Reports/GetReportData?formId=" + formId)
+                .then(res => res.json())
+                .then(data => {
+                    if (!data.success) {
+                        alert(data.message);
+                        return;
+                    }
+
+                    document.getElementById("reportTitle").innerText = "Report: " + data.formTitle;
+
+                    // Pull LocalStorage records form-wise
+                    const localKey = "form_data_" + formId;
+                    let localRecords = [];
+                    try {
+                        localRecords = JSON.parse(localStorage.getItem(localKey) || "[]");
+                    } catch (e) {
+                        localRecords = [];
+                    }
+
+                    if (localRecords.length > 0) {
+                        document.getElementById("btnClearLocalStorage").style.display = "inline-block";
+                    } else {
+                        document.getElementById("btnClearLocalStorage").style.display = "none";
+                    }
+
+                    // Build table columns dynamically
+                    const thead = document.getElementById("reportTableHead");
+                    let headerHtml = "<tr><th>#</th><th>Submitted At</th><th>Source</th>";
+
+                    data.fields.forEach(field => {
+                        headerHtml += `<th>${field}</th>`;
+                    });
+                    headerHtml += "</tr>";
+                    thead.innerHTML = headerHtml;
+
+                    const tbody = document.getElementById("reportTableBody");
+                    const noData = document.getElementById("noDataNotice");
+                    const tableElem = document.getElementById("reportTable");
+
+                    let allRows = [];
+
+                    // 1. Add DB Submissions
+                    if (data.submissions && data.submissions.length > 0) {
+                        data.submissions.forEach(sub => {
+                            allRows.push({
+                                source: '<span class="badge bg-success bg-opacity-20 text-success border border-success border-opacity-30">DB Backup</span>',
+                                time: sub.submittedAt,
+                                data: sub.data
+                            });
+                        });
+                    }
+
+                    // 2. Add LocalStorage Submissions
+                    if (localRecords.length > 0) {
+                        localRecords.forEach(rec => {
+                            allRows.push({
+                                source: '<span class="badge bg-info bg-opacity-20 text-info border border-info border-opacity-30"><i class="fa-solid fa-hard-drive me-1"></i>LocalStorage</span>',
+                                time: rec.submittedAt || new Date().toLocaleString(),
+                                data: rec.values
+                            });
+                        });
+                    }
+
+                    // Update count badge
+                    document.getElementById("recordCountBadge").innerText = allRows.length + " Submission(s) Found";
+
+                    if (allRows.length === 0) {
+                        tableElem.style.display = "none";
+                        noData.style.display = "block";
+                    } else {
+                        noData.style.display = "none";
+                        tableElem.style.display = "table";
+
+                        let bodyHtml = "";
+                        allRows.forEach((row, idx) => {
+                            bodyHtml += `<tr>
+                                <td class="fw-bold text-muted">${idx + 1}</td>
+                                <td class="text-white small">${row.time}</td>
+                                <td>${row.source}</td>`;
+
+                            data.fields.forEach(f => {
+                                const val = (row.data && row.data[f] !== undefined) ? row.data[f] : "-";
+                                bodyHtml += `<td class="text-light">${val || "-"}</td>`;
+                            });
+
+                            bodyHtml += `</tr>`;
+                        });
+                        tbody.innerHTML = bodyHtml;
+                    }
+                })
+                .catch(err => console.error("Error loading report:", err));
+        }
+
+        function filterReportTable() {
+            const input = document.getElementById("reportSearch");
+            const filter = input.value.toLowerCase();
+            const tbody = document.getElementById("reportTableBody");
+            const tr = tbody.getElementsByTagName("tr");
+
+            for (let i = 0; i < tr.length; i++) {
+                let textContent = tr[i].textContent || tr[i].innerText;
+                if (textContent.toLowerCase().indexOf(filter) > -1) {
+                    tr[i].style.display = "";
+                } else {
+                    tr[i].style.display = "none";
+                }
+            }
+        }
+
+        function clearFormLocalStorage() {
+            if (confirm("Are you sure you want to clear LocalStorage submissions for this form?")) {
+                localStorage.removeItem("form_data_" + currentFormId);
+                loadReportForForm(currentFormId);
+            }
+        }
+    </script>
+}
